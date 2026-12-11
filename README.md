@@ -1,6 +1,40 @@
-# Análisis de negocio de un gimnasio con SQL
+# Análisis de negocio de un gimnasio con SQL y Power BI
 
 Análisis de ingresos, morosidad, retención y asistencia de un gimnasio, hecho con SQL (PostgreSQL) sobre la base de datos de [Gym Management](https://github.com/thomas-centurion/gym-management), un sistema de gestión que desarrollé. El hallazgo principal: **los socios que se van avisan**. En su último mes vienen 2,9 veces, contra 7,9 de los que renuevan.
+
+Después convertí el análisis en un **tablero de Power BI** de 3 páginas para el dueño del gimnasio. La última página transforma ese hallazgo en una acción: **la lista de socios a los que hay que llamar**.
+
+> Desarrollé el sistema, analicé sus datos con SQL y armé el tablero en Power BI.
+
+## Tablero en Power BI
+
+Archivo: [`tablero/tablero_gimnasio.pbix`](tablero/tablero_gimnasio.pbix) · versión en PDF: [`tablero/tablero_gimnasio.pdf`](tablero/tablero_gimnasio.pdf)
+
+### 1. Resumen: ¿cómo está el gimnasio?
+Ingresos, socios en cartera, morosidad y retención a 3 meses; ingresos por mes y por plan, y retención por cohorte con el bloque de invierno destacado.
+
+![Página Resumen](tablero/resumen.png)
+
+### 2. Asistencia y planes: ¿cuándo viene la gente y qué plan conviene?
+Promedio de asistencias por día de la semana, asistencias por mes e ingreso por socio según el plan con el que se anotó.
+
+![Página Asistencia y planes](tablero/asistencia.png)
+
+### 3. Alertas: ¿a quién hay que llamar?
+- **Morosos:** 10 socios deben $220.000, ordenados por días de atraso (en rojo, más de 45 días).
+- **Vigentes que casi no vienen:** 19 socios con 3 asistencias o menos en los últimos 30 días, para contactarlos antes de que termine su membresía.
+
+El análisis en SQL encontró la señal; esta página la convierte en una acción.
+
+![Página Alertas](tablero/alertas.png)
+
+### Cómo está armado
+- **Modelo:** las 4 tablas del sistema y una tabla calendario de 2025 marcada como tabla de fechas. Revisé a mano las relaciones, porque Power BI las detecta por nombre de columna y relacionaba entre sí las columnas `id` de tablas distintas. Todas las relaciones son \*:1 con filtro en una sola dirección. El modelo no es una estrella perfecta: `users → memberships → payments` forma una cadena, porque así está diseñado el sistema.
+- **Medidas DAX:** ingresos, socios en cartera, % de morosos, monto adeudado, promedio de asistencias por día, ingreso por socio y asistencias en los últimos 30 días. Esta última suma `+ 0` para que los socios que no vinieron nunca aparezcan con 0 y no queden fuera del filtro "3 o menos".
+- **Columnas calculadas:** el **estado de cada socio** (vigente, moroso o baja) según su membresía actual, el plan inicial, el plan actual y los días de atraso. Son columnas y no medidas porque son atributos fijos de cada fila que se usan para filtrar.
+- **Retención por cohorte:** reutilicé la consulta SQL de la pregunta 3 y calculé el porcentaje con una medida (socios que siguen ÷ altas), así el total da 70,2% (suma sobre suma) y no el promedio de los porcentajes.
+- **Segmentador de plan:** filtra solo los ingresos, porque los socios y la retención no dependen del plan de cada pago. Lo aclara su etiqueta.
+- **Control:** todas las cifras del tablero coinciden con las consultas SQL.
 
 ## Preguntas
 
@@ -30,6 +64,7 @@ Análisis de ingresos, morosidad, retención y asistencia de un gimnasio, hecho 
    - `generate_series` como calendario, con `LEFT JOIN` y `COALESCE` para no perder días sin datos;
    - agregación condicional (`SUM(CASE WHEN …)`, `COUNT(*) FILTER`).
 3. **Controles cruzados:** cada resultado se comparó contra otro cálculo. Por ejemplo, los ingresos por plan suman lo mismo que los ingresos por mes, y la retención total coincide con la suma de las cohortes.
+4. **Tablero** (`tablero/`): los mismos datos en Power BI, verificados contra los resultados de SQL (ver [Tablero en Power BI](#tablero-en-power-bi)).
 
 ## Resultados
 
@@ -122,15 +157,18 @@ Por mes, la asistencia crece de 209 en enero a 1.126 en octubre, en buena parte 
 - Las cohortes son chicas (13 a 32 socios): un mes aislado puede variar mucho por casualidad, por eso las conclusiones comparan bloques de meses.
 - El monto adeudado usa los precios actuales de cada plan, porque la tabla no guarda el precio de una membresía sin pagar.
 - Correlación no es causalidad: la señal de baja muestra que las dos cosas van juntas, no que una cause la otra.
+- En el tablero, la ventana de "últimos 30 días" está fija al corte (2 al 31 de diciembre de 2025). En uso real se calcularía desde la fecha del día, para que la lista de alertas se actualice sola.
+- La asistencia por mes crece en buena parte porque el gimnasio suma socios. Para saber si cada socio viene más seguido, habría que medir asistencias por socio activo en cada mes.
 
 ## Cómo reproducirlo
 
 1. Crear una base `gym_analisis` en PostgreSQL y ejecutar `datos/gym_analisis.sql`.
 2. Ejecutar las consultas de `consultas/` en orden.
+3. Abrir `tablero/tablero_gimnasio.pbix` con Power BI Desktop (gratis). El archivo ya trae los datos importados; para actualizarlos hay que apuntar los orígenes a las tablas de la base.
 
 ## Herramientas
 
-PostgreSQL · SQL (CTEs, funciones de ventana, EXISTS, generate_series) · pgAdmin
+PostgreSQL · SQL (CTEs, funciones de ventana, EXISTS, generate_series) · pgAdmin · Power BI (Power Query, modelado, DAX)
 
 ## Autor
 
